@@ -872,19 +872,23 @@ function renderTrade() {
   var el = $("tab-trade"); if (!D) return;
   var T = UI.tr = UI.tr || { partner: null, give: {}, get: {} };
   var others = D.rosters.filter(function (r) { return r.roster_id !== D.myRoster.roster_id; });
-  if (!T.partner || !others.some(function (r) { return String(r.roster_id) === String(T.partner); })) { T.partner = others[0] ? others[0].roster_id : null; T.give = {}; T.get = {}; }
+  if (!T.partner || !others.some(function (r) { return String(r.roster_id) === String(T.partner); })) { T.partner = others[0] ? others[0].roster_id : null; }
+  T.dest = T.dest || {};
+  function ownerOf(pid) { return D.rosters.filter(function (r) { return (r.players || []).indexOf(pid) >= 0; })[0]; }
   var pr = others.filter(function (r) { return String(r.roster_id) === String(T.partner); })[0];
+  var give = Object.keys(T.give).filter(function (k) { return T.give[k]; }), get = Object.keys(T.get).filter(function (k) { return T.get[k]; });
   function list(pids, key) {
     return pids.map(valueOf).sort(function (a, b) { return b.v - a.v; }).map(function (v) {
       return '<button type="button" class="pl' + (T[key][v.pid] ? ' on' : '') + '" data-tr="' + key + '|' + v.pid + '"><span class="n"><span class="dot ' + dotOf(v) + '"></span>' + esc(v.name) + '<small>' + esc(v.pos.join("/")) + ' · ' + esc(v.team) + '</small></span><span class="v">' + f1(v.v) + '<small> /wk</small></span></button>';
     }).join("");
   }
-  var give = Object.keys(T.give).filter(function (k) { return T.give[k]; }), get = Object.keys(T.get).filter(function (k) { return T.get[k]; });
   var h = '<div class="pane"><div class="card2"><h2>Trade checker</h2><p class="sub">Pick the team you are talking to, tap the players you would give and get. The number next to each player is his value to your lineup in one week, in your league\'s scoring.</p>' +
     '<p style="margin-top:10px"><select class="sel" id="trPartner" aria-label="Trade partner">' + others.map(function (r) { return '<option value="' + r.roster_id + '"' + (String(r.roster_id) === String(T.partner) ? ' selected' : '') + '>' + esc(teamLabel(r)) + '</option>'; }).join("") + '</select></p>' +
-    '<div class="tr-cols"><div><b>You give</b><div class="tr-list">' + list(D.myRoster.players || [], "give") + '</div></div><div><b>You get</b><div class="tr-list">' + (pr ? list(pr.players || [], "get") : "") + '</div></div></div></div>';
+    '<p class="sub" style="margin-top:8px">Three-team trade? Switch teams in the menu and keep tapping players you get. Your selections stay.</p>' + (get.length ? '<p class="sub" style="margin-top:6px">You get: ' + get.map(function (g) { var o = ownerOf(g); return '<b>' + esc(nm(g)) + '</b> (' + esc(o ? teamLabel(o) : "?") + ')'; }).join(", ") + '</p>' : '') + '<div class="tr-cols"><div><b>You give</b><div class="tr-list">' + list(D.myRoster.players || [], "give") + '</div></div><div><b>You get</b><div class="tr-list">' + (pr ? list(pr.players || [], "get") : "") + '</div></div></div></div>';
   if (!give.length || !get.length) { h += '<div class="card2"><p class="sub">Choose at least one player on each side to see the verdict.</p></div></div>'; el.innerHTML = h; return; }
-  var me = evalTeam(D.myRoster.players || [], give, get), them = evalTeam(pr.players || [], get, give), d = me.delta;
+  var me = evalTeam(D.myRoster.players || [], give, get), d = me.delta;
+  var srcIds = []; get.forEach(function (g) { var o = ownerOf(g); if (o && srcIds.indexOf(o.roster_id) < 0) srcIds.push(o.roster_id); });
+  var destOf = function (g) { var x = T.dest[g]; return srcIds.indexOf(+x) >= 0 || srcIds.indexOf(x) >= 0 ? +x : srcIds[0]; };
   var verdict = d >= 1.5 ? ["w", "Good for you"] : d <= -1.5 ? ["l", "Bad for you"] : ["t", "Close call"];
   var why = [], gv = give.map(valueOf), gt = get.map(valueOf);
   var inB = {}, inA = {}; me.before.picks.forEach(function (x) { if (x[1]) inB[x[1]] = x[0]; }); me.after.picks.forEach(function (x) { if (x[1]) inA[x[1]] = x[0]; });
@@ -893,10 +897,11 @@ function renderTrade() {
   gv.forEach(function (v) { if (inB[v.pid]) why.push("You lose <b>" + esc(v.name) + "</b>, who is in your lineup now: " + formLine(v) + "."); else why.push("<b>" + esc(v.name) + "</b> is on your bench today, so giving him up costs little."); });
   if (me.extra) why.push("This trade frees a roster spot. The best free agent for that spot, <b>" + esc(me.extra.name) + "</b>, is already counted in the number above.");
   if (me.dropped.length) why.push("Your roster would be over the limit, so you would drop <b>" + me.dropped.map(function (p) { return esc(nm(p)); }).join(", ") + "</b>.");
-  var td = them.delta; why.push("For <b>" + esc(teamLabel(pr)) + "</b> the same math gives " + (td >= 0 ? "+" : "−") + f1(Math.abs(td)) + " per week, so " + (td >= 1 ? "they have a reason to say yes." : td <= -1.5 ? "they are unlikely to accept as is." : "it is a fair swap for them."));
+  var others2 = srcIds.map(function (rid) { var r = D.rosters.filter(function (x) { return x.roster_id === rid; })[0]; var theyGive = get.filter(function (g) { var o = ownerOf(g); return o && o.roster_id === rid; }), theyGet = give.filter(function (g) { return String(destOf(g)) === String(rid); }); return { r: r, ev: evalTeam(r.players || [], theyGive, theyGet) }; });
+  others2.forEach(function (o) { var td = o.ev.delta; why.push("For <b>" + esc(teamLabel(o.r)) + "</b> the same math gives " + (td >= 0 ? "+" : "−") + f1(Math.abs(td)) + " per week, so " + (td >= 1 ? "they have a reason to say yes." : td <= -1.5 ? "they are unlikely to accept as is." : "it is a fair swap for them.")); });
   function lu(r, other) { return '<div class="lu">' + r.after.picks.filter(function (x) { return x[1]; }).map(function (x) { var isNew = other && !other[x[1]]; return '<div class="' + (isNew ? 'in' : '') + '"><span>' + x[0] + '</span><b>' + esc(nm(x[1])) + '</b></div>'; }).join("") + '</div>'; }
   h += '<div class="card2 verdict"><div class="v-top"><div class="v-big num ' + (d >= 0 ? 'up' : 'down') + '">' + (d >= 0 ? '+' : '−') + f1(Math.abs(d)) + '</div><span class="fin-badge ' + verdict[0] + '">' + verdict[1] + '</span><span class="sub">points per week for your starting lineup</span></div>' +
-    '<ul class="why-list">' + why.map(function (x) { return '<li>' + x + '</li>'; }).join("") + '</ul>' +
+    '' + (srcIds.length > 1 ? '<div class="sub">Where does each player you give go? <span style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">' + give.map(function (g) { return '<label>' + esc(nm(g)) + ' → <select class="sel" data-dest="' + g + '">' + srcIds.map(function (rid) { var r = D.rosters.filter(function (x) { return x.roster_id === rid; })[0]; return '<option value="' + rid + '"' + (String(destOf(g)) === String(rid) ? ' selected' : '') + '>' + esc(teamLabel(r)) + '</option>'; }).join("") + '</select></label>'; }).join("") + '</span></div>' : '') + '<ul class="why-list">' + why.map(function (x) { return '<li>' + x + '</li>'; }).join("") + '</ul>' +
     '<div><b style="font-size:13px">Your lineup after the trade</b><div style="margin-top:6px">' + lu(me, inB) + '</div></div>' +
     '<p class="sub">Value = 60% season average + 40% last five games, lowered for injuries and games missed. It does not know schedules, rest days or what you need at a position, so treat anything under about 1.5 as a coin flip.</p></div></div>';
   el.innerHTML = h;
@@ -1010,7 +1015,8 @@ function savePicks() { lsSet("pw_picks_" + D.league.league_id + "_" + D.week, JS
 $("loginForm").addEventListener("submit", function (e) { e.preventDefault(); load($("u").value); });
 $("refresh").addEventListener("click", function () { load($("u").value); });
 document.addEventListener("change", function (e) {
-  if (e.target.id === "trPartner" && D) { UI.tr = { partner: e.target.value, give: {}, get: {} }; renderTrade(); return; }
+  if (e.target.getAttribute && e.target.getAttribute("data-dest") && D) { UI.tr.dest[e.target.getAttribute("data-dest")] = e.target.value; renderTrade(); return; }
+  if (e.target.id === "trPartner" && D) { UI.tr = UI.tr || { give: {}, get: {} }; UI.tr.partner = e.target.value; renderTrade(); return; }
   if (e.target.id === "finOpp" && D) { var k = "pw_finalopp_" + D.league.league_id + "_" + D.week, v = parseFloat(String(e.target.value).replace(",", ".")); if (!isNaN(v)) { UI.finOpp = UI.finOpp || {}; UI.finOpp[k] = v; lsSet(k, String(v)); } renderHero(window.__infos || []); }
 });
 document.addEventListener("click", function (e) {
