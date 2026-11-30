@@ -914,7 +914,7 @@ function weakestStarter() {
 function watchList(minRaw) {
   var ro = rosteredSet(), out = [];
   Object.keys(D.dict).forEach(function (pid) {
-    var p = D.dict[pid]; if (ro[pid] || !p || !p.team || p.active === false || p.injury_status !== "Out") return;
+    var p = D.dict[pid]; if (ro[pid] || !p || !p.team || p.active === false || (p.injury_status !== "Out" && p.injury_status !== "IR")) return;
     if ((D.logs[pid] || []).length < 5) return; var v = valueOf(pid), raw = v.l5 == null ? v.season : 0.6 * v.season + 0.4 * v.l5;
     if (raw >= minRaw) out.push({ v: v, raw: raw });
   });
@@ -955,8 +955,9 @@ function renderFA() {
     h += '<div class="card2"><h2>Best available</h2><p class="sub">Closest free agents, compared with your weakest starter, <b>' + esc(wk.name) + '</b> (' + f1(wk.v) + '). Nobody beats him yet, but this is who to watch.</p><div class="tr-list" style="max-height:none">' +
       best.map(function (v) { var gap = v.v - wk.v; return '<div class="pl" style="cursor:default"><span class="n"><span class="dot ' + dotOf(v) + '"></span>' + esc(v.name) + '<small>' + esc(v.pos.join("/")) + ' · ' + esc(v.team) + '</small></span><span class="v">' + f1(v.v) + '<small> ' + (gap >= 0 ? '+' : '−') + f1(Math.abs(gap)) + ' vs him</small></span></div>'; }).join("") + '</div></div>';
   }
-  var wl = wk ? watchList(wk.v) : [];
-  if (wl.length) h += '<div class="card2"><h2>Watch list: injured, worth stashing</h2><p class="sub">Not owned by anyone, listed Out right now, and good enough to start for you once healthy. Only add one if you have a spare bench or IR spot. Injury status comes from Sleeper and can lag, so check the news first.</p><div class="tr-list" style="max-height:none">' +
+  var wl = wk ? watchList(wk.v * 0.85) : [];
+  if (wk && !wl.length) h += '<div class="card2"><h2>Watch list: injured, worth stashing</h2><p class="sub">Nobody notable is injured and unowned right now. A player shows up here only if no one owns him, Sleeper lists him as Out or IR, and he would be close to your weakest starter (' + f1(wk.v) + ') when healthy.</p></div>';
+  if (wl.length) h += '<div class="card2"><h2>Watch list: injured, worth stashing</h2><p class="sub">Not owned by anyone, listed Out right now, and close to or better than your weakest starter once healthy. Only add one if you have a spare bench or IR spot. Injury status comes from Sleeper and can lag, so check the news first.</p><div class="tr-list" style="max-height:none">' +
     wl.map(function (r) { return '<div class="pl" style="cursor:default"><span class="n"><span class="dot o"></span>' + esc(r.v.name) + '<small>' + esc(r.v.pos.join("/")) + ' · ' + esc(r.v.team) + '</small></span><span class="v">' + f1(r.raw) + '<small> if healthy</small></span></div>'; }).join("") + '</div></div>';
   if (good.length > 5 && !F.more) h += '<button type="button" class="btn ghost" data-famore="1">Show more</button>';
   h += '</div>'; el.innerHTML = h;
