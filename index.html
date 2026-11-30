@@ -860,7 +860,7 @@ function addBestFA(list) {
 }
 function evalTeam(roster, give, get) {
   var base = roster.slice(), b0 = addBestFA(base), before = lineup(b0.list), after = base.filter(function (p) { return give.indexOf(p) < 0; }).concat(get), max = spotsMax(), dropped = [];
-  while (after.length > max) {
+  while (after.length > Math.max(max, base.length)) {
     var inL = {}; lineup(after).picks.forEach(function (x) { if (x[1]) inL[x[1]] = 1; });
     var pool = after.filter(function (p) { return !inL[p] && get.indexOf(p) < 0; }); if (!pool.length) pool = after.filter(function (p) { return !inL[p]; }); if (!pool.length) break;
     pool.sort(function (a, b) { return valueOf(a).v - valueOf(b).v; }); var d = pool[0]; dropped.push(d); after = after.filter(function (p) { return p !== d; });
